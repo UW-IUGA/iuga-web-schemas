@@ -324,6 +324,9 @@ const shopPurchaseReviewEntrySchema = new mongoose.Schema({
     followUpStatus existed have only awaitingStudentReply, which reads as contacted.
     pickedUpAt and pickedUpBy: when and by which officer a paid order was handed over at pickup,
     or null while it has not been (or the mark was cleared). Purchases saved before pickup existed read as null.
+    referral: the tracked-link code (a shop post's refCode) the shop page was opened with, or null.
+    heardFrom: the buyer's answer to "How did you hear about this sale?" (HEARD_FROM in utils/shopInsights.js),
+    or null when they skipped it. Purchases saved before either existed read as null.
 */
 const shopPurchasesSchema = new mongoose.Schema({
     holdId: { type: mongoose.Schema.Types.ObjectId, ref: 'ShopHolds', required: true, unique: true },
@@ -343,7 +346,9 @@ const shopPurchasesSchema = new mongoose.Schema({
     followUpUpdatedAt: { type: Date, default: null },
     pickedUpAt: { type: Date, default: null },
     pickedUpBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Users', default: null },
-    reviewHistory: { type: [shopPurchaseReviewEntrySchema], default: [] }
+    reviewHistory: { type: [shopPurchaseReviewEntrySchema], default: [] },
+    referral: { type: String, default: null, maxlength: 40 },
+    heardFrom: { type: String, enum: ['instagram', 'discord', 'friend', 'class', 'email', 'other', null], default: null }
 }, { timestamps: true })
 
 shopPurchasesSchema.index({ userId: 1 })
@@ -351,6 +356,24 @@ shopPurchasesSchema.index({ status: 1, confirmedAt: 1 })
 // Officer review lists oldest first, with _id breaking ties, within one status or across all.
 shopPurchasesSchema.index({ status: 1, confirmedAt: 1, _id: 1 })
 shopPurchasesSchema.index({ confirmedAt: 1, _id: 1 })
+// Shop insights count the orders that came through each post's tracked link.
+shopPurchasesSchema.index({ referral: 1 })
+
+/* Shop Posts Schema:
+    A social media post an officer logged on the shop insights page, so orders can be compared with it.
+    refCode: the unique code in the post's tracked link (/shop?from=<refCode>); orders opened through
+    that link save it as their referral.
+*/
+const shopPostsSchema = new mongoose.Schema({
+    postedAt: { type: Date, required: true },
+    kind: { type: String, enum: ['reel', 'post', 'story', 'other'], required: true },
+    title: { type: String, required: true, trim: true, maxlength: 80 },
+    url: { type: String, default: null, maxlength: 300 },
+    refCode: { type: String, required: true, unique: true, maxlength: 40 },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Users', required: true }
+}, { timestamps: true })
+
+shopPostsSchema.index({ postedAt: 1, _id: 1 })
 
 /* Shop Capacity Schema:
     Units of one product reserved or purchased for one drop. Keyed by the drop (catalogId), not
@@ -431,6 +454,7 @@ export {
     organizationSchema,
     shopHoldsSchema,
     shopPurchasesSchema,
+    shopPostsSchema,
     shopCapacitySchema,
     shopStudentUnitsSchema,
     shopStudentCheckoutsSchema,
